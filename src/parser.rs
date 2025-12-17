@@ -3,9 +3,13 @@ use std::{
     io::{self, Read},
 };
 
+use crate::toml::TOML;
+
 #[derive(Default)]
 pub struct Parser {
     state: ParserState,
+    result: TOML,
+    parsing_key: String,
 }
 
 impl Parser {
@@ -22,23 +26,43 @@ impl Parser {
     pub fn parse_from_string(&mut self, contents: &str) {
         contents.chars().for_each(|character| match character {
             '\n' | '\r' => self.parse_new_line(),
-            _ => self.parse_ascii(character),
+            _ => {
+                let appendant = self.parse_ascii(character);
+
+                if let None = appendant {
+                    return;
+                }
+
+                match self.state {
+                    ParserState::ExpectingKey => self
+                        .parsing_key
+                        .push(appendant.expect("Appendant character is missing")),
+                    _ => {}
+                }
+            }
         });
     }
 
     fn parse_new_line(&mut self) {
         self.state = ParserState::ExpectingKey;
+
+        // TODO: REMOVE TEMP KEY SAVING
+        self.result.add_key(&self.parsing_key);
+        self.parsing_key.clear();
     }
 
-    fn parse_ascii(&mut self, character: char) {
+    fn parse_ascii(&mut self, character: char) -> Option<char> {
         // we dont care about comments
         if self.state == ParserState::InComment {
-            return;
+            return None;
         }
 
         match character {
-            '#' => self.state = ParserState::InComment,
-            _ => println!("{}", character),
+            '#' => {
+                self.state = ParserState::InComment;
+                None
+            }
+            _ => Some(character),
         }
     }
 }
@@ -91,5 +115,23 @@ mod test {
         parser.parse_from_string("invalid_toml # toml comment");
 
         assert_eq!(parser.state, ParserState::InComment);
+    }
+
+    #[test]
+    fn detects_single_key() {
+        let mut parser = Parser::default();
+
+        parser.parse_from_string("toml_key");
+
+        assert_eq!(&parser.parsing_key, "toml_key");
+    }
+
+    #[test]
+    fn detects_multiple_keys() {
+        let mut parser = Parser::default();
+
+        parser.parse_from_string("toml_key\nanother_key\n");
+
+        assert_eq!(parser.result.get_keys(), &vec!["toml_key", "another_key"]);
     }
 }
