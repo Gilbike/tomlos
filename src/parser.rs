@@ -8,7 +8,9 @@ use crate::toml::TOML;
 type ParseResult<T> = Result<T, ParseError>;
 
 #[derive(Debug)]
-pub enum ParseError {}
+pub enum ParseError {
+    WhitespaceInKey,
+}
 
 #[derive(Default)]
 pub struct Parser {
@@ -64,8 +66,13 @@ impl Parser {
             '#' => {
                 self.state = ParserState::InComment;
             }
+            ' ' => match self.state {
+                ParserState::ExpectingKey => self.state = ParserState::ExpectingEquals,
+                _ => {}
+            },
             _ => match self.state {
                 ParserState::ExpectingKey => self.parsing_key.push(character),
+                ParserState::ExpectingEquals => return Err(ParseError::WhitespaceInKey),
                 _ => {}
             },
         }
@@ -77,6 +84,8 @@ impl Parser {
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum ParserState {
     ExpectingKey,
+    ExpectingEquals,
+
     InComment,
 
     #[cfg(test)]
@@ -142,5 +151,14 @@ mod test {
         parser.parse_from_string("toml_key\nanother_key\n").unwrap();
 
         assert_eq!(parser.result.get_keys(), &vec!["toml_key", "another_key"]);
+    }
+
+    #[test]
+    fn detects_whitespace_in_key() {
+        let mut parser = Parser::default();
+
+        let parse_result = parser.parse_from_string("invalid toml key");
+
+        assert!(parse_result.is_err());
     }
 }
