@@ -5,6 +5,11 @@ use std::{
 
 use crate::toml::TOML;
 
+type ParseResult<T> = Result<T, ParseError>;
+
+#[derive(Debug)]
+pub enum ParseError {}
+
 #[derive(Default)]
 pub struct Parser {
     state: ParserState,
@@ -23,47 +28,49 @@ impl Parser {
         Ok(())
     }
 
-    pub fn parse_from_string(&mut self, contents: &str) {
-        contents.chars().for_each(|character| match character {
-            '\n' | '\r' => self.parse_new_line(),
-            _ => {
-                let appendant = self.parse_ascii(character);
-
-                if let None = appendant {
-                    return;
-                }
-
-                match self.state {
-                    ParserState::ExpectingKey => self
-                        .parsing_key
-                        .push(appendant.expect("Appendant character is missing")),
-                    _ => {}
-                }
-            }
-        });
+    pub fn parse_from_string(&mut self, contents: &str) -> ParseResult<()> {
+        contents
+            .chars()
+            .try_for_each(|character| self.parse_character(character))?;
+        Ok(())
     }
 
-    fn parse_new_line(&mut self) {
+    fn parse_character(&mut self, character: char) -> ParseResult<()> {
+        match character {
+            '\n' | '\r' => self.parse_new_line()?,
+            _ => self.parse_ascii(character)?,
+        }
+
+        Ok(())
+    }
+
+    fn parse_new_line(&mut self) -> ParseResult<()> {
         self.state = ParserState::ExpectingKey;
 
         // TODO: REMOVE TEMP KEY SAVING
         self.result.add_key(&self.parsing_key);
         self.parsing_key.clear();
+
+        Ok(())
     }
 
-    fn parse_ascii(&mut self, character: char) -> Option<char> {
+    fn parse_ascii(&mut self, character: char) -> ParseResult<()> {
         // we dont care about comments
-        if self.state == ParserState::InComment {
-            return None;
+        if self.state == ParserState::InComment || !character.is_ascii() {
+            return Ok(());
         }
 
         match character {
             '#' => {
                 self.state = ParserState::InComment;
-                None
             }
-            _ => Some(character),
+            _ => match self.state {
+                ParserState::ExpectingKey => self.parsing_key.push(character),
+                _ => {}
+            },
         }
+
+        Ok(())
     }
 }
 
@@ -92,7 +99,7 @@ mod test {
         let mut parser = Parser::default();
         parser.state = ParserState::TestMode;
 
-        parser.parse_from_string("invalid_toml\n");
+        parser.parse_from_string("invalid_toml\n").unwrap();
 
         assert_eq!(parser.state, ParserState::ExpectingKey);
     }
@@ -101,7 +108,7 @@ mod test {
     fn new_line_after_comment_resets_state() {
         let mut parser = Parser::default();
 
-        parser.parse_from_string("# toml comment\n");
+        parser.parse_from_string("# toml comment\n").unwrap();
 
         assert_eq!(parser.state, ParserState::ExpectingKey);
     }
@@ -112,7 +119,9 @@ mod test {
         let mut parser = Parser::default();
         parser.state = ParserState::TestMode;
 
-        parser.parse_from_string("invalid_toml # toml comment");
+        parser
+            .parse_from_string("invalid_toml # toml comment")
+            .unwrap();
 
         assert_eq!(parser.state, ParserState::InComment);
     }
@@ -121,7 +130,7 @@ mod test {
     fn detects_single_key() {
         let mut parser = Parser::default();
 
-        parser.parse_from_string("toml_key");
+        parser.parse_from_string("toml_key").unwrap();
 
         assert_eq!(&parser.parsing_key, "toml_key");
     }
@@ -130,7 +139,7 @@ mod test {
     fn detects_multiple_keys() {
         let mut parser = Parser::default();
 
-        parser.parse_from_string("toml_key\nanother_key\n");
+        parser.parse_from_string("toml_key\nanother_key\n").unwrap();
 
         assert_eq!(parser.result.get_keys(), &vec!["toml_key", "another_key"]);
     }
