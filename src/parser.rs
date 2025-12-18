@@ -87,6 +87,11 @@ impl Parser {
                     return Err(ParseError::DottedKeyUnsupported);
                 }
             }
+            '\'' => {
+                if self.state == ParserState::ExpectingKey {
+                    return Err(ParseError::QuotedKeyUnsupported);
+                }
+            }
             '"' => match self.state {
                 ParserState::ExpectingKey => return Err(ParseError::QuotedKeyUnsupported),
                 _ => {}
@@ -188,6 +193,33 @@ mod test {
         let mut parser = Parser::default();
 
         let parse_result = parser.parse_from_string("= invalid toml row");
+
+        assert!(parse_result.is_err());
+    }
+
+    #[test]
+    fn detects_dotted_key() {
+        let mut parser = Parser::default();
+
+        let parse_result = parser.parse_from_string("invalid.tomlo.key = \"content\"");
+
+        assert!(parse_result.is_err());
+    }
+
+    #[test]
+    fn detects_quoted_key() {
+        let mut parser = Parser::default();
+
+        let parse_result = parser.parse_from_string("\"invalid_key\"");
+
+        assert!(parse_result.is_err());
+    }
+
+    #[test]
+    fn detects_single_quoted_key() {
+        let mut parser = Parser::default();
+
+        let parse_result = parser.parse_from_string("\'invalid_key\'");
 
         assert!(parse_result.is_err());
     }
