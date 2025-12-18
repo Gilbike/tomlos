@@ -7,7 +7,7 @@ Tom's Obvious, Minimal Language Overly Simplified is a basic TOML file parser.
 Full TOML [specification](https://toml.io/en/v1.0.0)
 
 - [x] Comments
-- [ ] Keys
+- [x] Keys
 - [ ] Strings
 - [ ] Integers
 - [ ] Floats
@@ -17,3 +17,8 @@ Full TOML [specification](https://toml.io/en/v1.0.0)
 - [ ] Tables
 - [ ] Inline tables
 - [ ] Array of tables
+
+## "Non-basic" features
+
+- [ ] Quoted keys
+- [ ] Dotted keys

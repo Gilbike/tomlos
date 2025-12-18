@@ -11,6 +11,8 @@ type ParseResult<T> = Result<T, ParseError>;
 pub enum ParseError {
     WhitespaceInKey,
     KeyNotSpecified,
+
+    DottedKeyUnsupported,
 }
 
 #[derive(Default)]
@@ -79,6 +81,11 @@ impl Parser {
                 }
                 _ => {}
             },
+            '.' => {
+                if self.state == ParserState::ExpectingKey {
+                    return Err(ParseError::DottedKeyUnsupported);
+                }
+            }
             _ => match self.state {
                 ParserState::ExpectingKey => self.buffer.push(character),
                 ParserState::ExpectingEquals => return Err(ParseError::WhitespaceInKey),
