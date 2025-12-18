@@ -13,6 +13,7 @@ pub enum ParseError {
     KeyNotSpecified,
 
     DottedKeyUnsupported,
+    QuotedKeyUnsupported,
 }
 
 #[derive(Default)]
@@ -86,6 +87,10 @@ impl Parser {
                     return Err(ParseError::DottedKeyUnsupported);
                 }
             }
+            '"' => match self.state {
+                ParserState::ExpectingKey => return Err(ParseError::QuotedKeyUnsupported),
+                _ => {}
+            },
             _ => match self.state {
                 ParserState::ExpectingKey => self.buffer.push(character),
                 ParserState::ExpectingEquals => return Err(ParseError::WhitespaceInKey),
