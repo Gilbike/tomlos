@@ -3,7 +3,7 @@ use std::{
     io::{self, Read},
 };
 
-use crate::toml::TOML;
+use crate::toml::{TOML, TOMLValue};
 
 type ParseResult<T> = Result<T, ParseError>;
 
@@ -11,6 +11,8 @@ type ParseResult<T> = Result<T, ParseError>;
 pub enum ParseError {
     WhitespaceInKey,
     KeyNotSpecified,
+
+    NewLineBeforeValueSpecified,
 
     DottedKeyUnsupported,
     QuotedKeyUnsupported,
@@ -21,6 +23,7 @@ pub struct Parser {
     state: ParserState,
     result: TOML,
     buffer: String,
+    key_buffer: Option<String>,
 }
 
 impl Parser {
@@ -54,13 +57,19 @@ impl Parser {
     }
 
     fn parse_new_line(&mut self) -> ParseResult<()> {
-        self.state = ParserState::ExpectingKey;
+        match self.state {
+            ParserState::ExpectingNewLine | ParserState::InComment => {
+                self.state = ParserState::ExpectingKey;
+                Ok(())
+            }
 
-        // TODO: REMOVE TEMP KEY SAVING
-        self.result.add_key(&self.buffer);
-        self.buffer.clear();
-
-        Ok(())
+            #[cfg(test)]
+            ParserState::TestMode => {
+                self.state = ParserState::ExpectingKey;
+                Ok(())
+            }
+            _ => Err(ParseError::NewLineBeforeValueSpecified),
+        }
     }
 
     fn parse_hashmark(&mut self) {
@@ -76,10 +85,16 @@ impl Parser {
 
     fn parse_equal_sign(&mut self) -> ParseResult<()> {
         match self.state {
-            ParserState::ExpectingKey => {
+            ParserState::ExpectingEquals | ParserState::ExpectingKey => {
                 if self.buffer.is_empty() {
                     return Err(ParseError::KeyNotSpecified);
                 }
+
+                self.key_buffer = Some(self.buffer.clone());
+
+                self.buffer.clear();
+
+                self.state = ParserState::ExpectingValue;
             }
             _ => {}
         }
@@ -105,10 +120,30 @@ impl Parser {
             }
             '"' => match self.state {
                 ParserState::ExpectingKey => return Err(ParseError::QuotedKeyUnsupported),
+                // begin of string
+                ParserState::ExpectingValue => {
+                    self.state = ParserState::InString;
+                }
+                // end of string
+                ParserState::InString => {
+                    self.state = ParserState::ExpectingNewLine;
+
+                    let key = self.key_buffer.as_ref().expect("Expected key to be valid");
+                    let value = self.buffer.clone();
+
+                    println!("Fetched key value pair: {} {}", key, value);
+
+                    self.result.add_key(key);
+                    self.result.add_value(key, TOMLValue::String(value));
+
+                    self.buffer.clear();
+
+                    self.state = ParserState::ExpectingNewLine;
+                }
                 _ => {}
             },
             _ => match self.state {
-                ParserState::ExpectingKey => self.buffer.push(character),
+                ParserState::ExpectingKey | ParserState::InString => self.buffer.push(character),
                 ParserState::ExpectingEquals => return Err(ParseError::WhitespaceInKey),
                 _ => {}
             },
@@ -122,8 +157,11 @@ impl Parser {
 enum ParserState {
     ExpectingKey,
     ExpectingEquals,
+    ExpectingValue,
+    ExpectingNewLine,
 
     InComment,
+    InString,
 
     #[cfg(test)]
     TestMode,
@@ -185,7 +223,9 @@ mod test {
     fn detects_multiple_keys() {
         let mut parser = Parser::default();
 
-        parser.parse_from_string("toml_key\nanother_key\n").unwrap();
+        parser
+            .parse_from_string("toml_key = \"\"\nanother_key = \"\"")
+            .unwrap();
 
         assert_eq!(parser.result.get_keys(), &vec!["toml_key", "another_key"]);
     }
