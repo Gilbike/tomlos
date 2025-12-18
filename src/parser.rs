@@ -10,13 +10,14 @@ type ParseResult<T> = Result<T, ParseError>;
 #[derive(Debug)]
 pub enum ParseError {
     WhitespaceInKey,
+    KeyNotSpecified,
 }
 
 #[derive(Default)]
 pub struct Parser {
     state: ParserState,
     result: TOML,
-    parsing_key: String,
+    buffer: String,
 }
 
 impl Parser {
@@ -50,8 +51,8 @@ impl Parser {
         self.state = ParserState::ExpectingKey;
 
         // TODO: REMOVE TEMP KEY SAVING
-        self.result.add_key(&self.parsing_key);
-        self.parsing_key.clear();
+        self.result.add_key(&self.buffer);
+        self.buffer.clear();
 
         Ok(())
     }
@@ -70,8 +71,16 @@ impl Parser {
                 ParserState::ExpectingKey => self.state = ParserState::ExpectingEquals,
                 _ => {}
             },
+            '=' => match self.state {
+                ParserState::ExpectingKey => {
+                    if self.buffer.is_empty() {
+                        return Err(ParseError::KeyNotSpecified);
+                    }
+                }
+                _ => {}
+            },
             _ => match self.state {
-                ParserState::ExpectingKey => self.parsing_key.push(character),
+                ParserState::ExpectingKey => self.buffer.push(character),
                 ParserState::ExpectingEquals => return Err(ParseError::WhitespaceInKey),
                 _ => {}
             },
@@ -141,7 +150,7 @@ mod test {
 
         parser.parse_from_string("toml_key").unwrap();
 
-        assert_eq!(&parser.parsing_key, "toml_key");
+        assert_eq!(&parser.buffer, "toml_key");
     }
 
     #[test]
@@ -158,6 +167,15 @@ mod test {
         let mut parser = Parser::default();
 
         let parse_result = parser.parse_from_string("invalid toml key");
+
+        assert!(parse_result.is_err());
+    }
+
+    #[test]
+    fn detects_missing_key() {
+        let mut parser = Parser::default();
+
+        let parse_result = parser.parse_from_string("= invalid toml row");
 
         assert!(parse_result.is_err());
     }
