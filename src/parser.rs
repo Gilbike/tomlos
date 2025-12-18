@@ -44,6 +44,9 @@ impl Parser {
     fn parse_character(&mut self, character: char) -> ParseResult<()> {
         match character {
             '\n' | '\r' => self.parse_new_line()?,
+            '#' => self.parse_hashmark(),
+            ' ' => self.parse_whitespace(),
+            '=' => self.parse_equal_sign()?,
             _ => self.parse_ascii(character)?,
         }
 
@@ -60,6 +63,29 @@ impl Parser {
         Ok(())
     }
 
+    fn parse_hashmark(&mut self) {
+        self.state = ParserState::InComment;
+    }
+
+    fn parse_whitespace(&mut self) {
+        match self.state {
+            ParserState::ExpectingKey => self.state = ParserState::ExpectingEquals,
+            _ => {}
+        }
+    }
+
+    fn parse_equal_sign(&mut self) -> ParseResult<()> {
+        match self.state {
+            ParserState::ExpectingKey => {
+                if self.buffer.is_empty() {
+                    return Err(ParseError::KeyNotSpecified);
+                }
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+
     fn parse_ascii(&mut self, character: char) -> ParseResult<()> {
         // we dont care about comments
         if self.state == ParserState::InComment || !character.is_ascii() {
@@ -67,21 +93,6 @@ impl Parser {
         }
 
         match character {
-            '#' => {
-                self.state = ParserState::InComment;
-            }
-            ' ' => match self.state {
-                ParserState::ExpectingKey => self.state = ParserState::ExpectingEquals,
-                _ => {}
-            },
-            '=' => match self.state {
-                ParserState::ExpectingKey => {
-                    if self.buffer.is_empty() {
-                        return Err(ParseError::KeyNotSpecified);
-                    }
-                }
-                _ => {}
-            },
             '.' => {
                 if self.state == ParserState::ExpectingKey {
                     return Err(ParseError::DottedKeyUnsupported);
