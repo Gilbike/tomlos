@@ -12,6 +12,7 @@ pub enum ParseError {
     WhitespaceInKey,
     KeyNotSpecified,
 
+    CharacterAfterLineEnd,
     NewLineBeforeValueSpecified,
 
     DottedKeyUnsupported,
@@ -45,6 +46,13 @@ impl Parser {
     }
 
     fn parse_character(&mut self, character: char) -> ParseResult<()> {
+        if self.state == ParserState::ExpectingNewLine {
+            match character {
+                '\n' | '\r' => {}
+                _ => return Err(ParseError::CharacterAfterLineEnd),
+            }
+        }
+
         match character {
             '\n' | '\r' => self.parse_new_line()?,
             '#' => self.parse_hashmark(),
@@ -131,8 +139,6 @@ impl Parser {
                     let key = self.key_buffer.as_ref().expect("Expected key to be valid");
                     let value = self.buffer.clone();
 
-                    println!("Fetched key value pair: {} {}", key, value);
-
                     self.result.add_key(key);
                     self.result.add_value(key, TOMLValue::String(value));
 
@@ -177,101 +183,131 @@ impl Default for ParserState {
 mod test {
     use super::*;
 
+    // fn parse_character
+    mod fn_parse_character {
+        use super::*;
+
+        #[test]
+        fn character_after_line_end_is_error() {
+            let mut parser = Parser::default();
+            parser.state = ParserState::ExpectingNewLine;
+
+            let result = parser.parse_character('a');
+
+            assert!(result.is_err());
+        }
+    }
+
     // fn parse_new_line
-    #[test]
-    fn new_line_character_resets_state() {
-        let mut parser = Parser::default();
-        parser.state = ParserState::TestMode;
+    mod fn_parse_new_line {
+        use super::*;
 
-        parser.parse_from_string("invalid_toml\n").unwrap();
+        #[test]
+        fn new_line_character_resets_state() {
+            let mut parser = Parser::default();
+            parser.state = ParserState::ExpectingNewLine;
 
-        assert_eq!(parser.state, ParserState::ExpectingKey);
+            parser.parse_new_line().unwrap();
+
+            assert_eq!(parser.state, ParserState::ExpectingKey);
+        }
+
+        #[test]
+        fn new_line_after_comment_resets_state() {
+            let mut parser = Parser::default();
+            parser.state = ParserState::InComment;
+
+            parser.parse_new_line().unwrap();
+
+            assert_eq!(parser.state, ParserState::ExpectingKey);
+        }
     }
 
-    #[test]
-    fn new_line_after_comment_resets_state() {
-        let mut parser = Parser::default();
+    mod fn_parse_hashmark {}
 
-        parser.parse_from_string("# toml comment\n").unwrap();
+    mod fn_parse_whitespace {}
 
-        assert_eq!(parser.state, ParserState::ExpectingKey);
-    }
+    mod fn_parse_equal_sign {}
 
     // fn parse_ascii
-    #[test]
-    fn detects_comments() {
-        let mut parser = Parser::default();
-        parser.state = ParserState::TestMode;
+    mod fn_parse_ascii {
+        use super::*;
 
-        parser
-            .parse_from_string("invalid_toml # toml comment")
-            .unwrap();
+        #[test]
+        fn detects_comments() {
+            let mut parser = Parser::default();
+            parser.state = ParserState::TestMode;
 
-        assert_eq!(parser.state, ParserState::InComment);
-    }
+            parser
+                .parse_from_string("invalid_toml # toml comment")
+                .unwrap();
 
-    #[test]
-    fn detects_single_key() {
-        let mut parser = Parser::default();
+            assert_eq!(parser.state, ParserState::InComment);
+        }
 
-        parser.parse_from_string("toml_key").unwrap();
+        #[test]
+        fn detects_single_key() {
+            let mut parser = Parser::default();
 
-        assert_eq!(&parser.buffer, "toml_key");
-    }
+            parser.parse_from_string("toml_key").unwrap();
 
-    #[test]
-    fn detects_multiple_keys() {
-        let mut parser = Parser::default();
+            assert_eq!(&parser.buffer, "toml_key");
+        }
 
-        parser
-            .parse_from_string("toml_key = \"\"\nanother_key = \"\"")
-            .unwrap();
+        #[test]
+        fn detects_multiple_keys() {
+            let mut parser = Parser::default();
 
-        assert_eq!(parser.result.get_keys(), &vec!["toml_key", "another_key"]);
-    }
+            parser
+                .parse_from_string("toml_key = \"\"\nanother_key = \"\"")
+                .unwrap();
 
-    #[test]
-    fn detects_whitespace_in_key() {
-        let mut parser = Parser::default();
+            assert_eq!(parser.result.get_keys(), &vec!["toml_key", "another_key"]);
+        }
 
-        let parse_result = parser.parse_from_string("invalid toml key");
+        #[test]
+        fn detects_whitespace_in_key() {
+            let mut parser = Parser::default();
 
-        assert!(parse_result.is_err());
-    }
+            let parse_result = parser.parse_from_string("invalid toml key");
 
-    #[test]
-    fn detects_missing_key() {
-        let mut parser = Parser::default();
+            assert!(parse_result.is_err());
+        }
 
-        let parse_result = parser.parse_from_string("= invalid toml row");
+        #[test]
+        fn detects_missing_key() {
+            let mut parser = Parser::default();
 
-        assert!(parse_result.is_err());
-    }
+            let parse_result = parser.parse_from_string("= invalid toml row");
 
-    #[test]
-    fn detects_dotted_key() {
-        let mut parser = Parser::default();
+            assert!(parse_result.is_err());
+        }
 
-        let parse_result = parser.parse_from_string("invalid.tomlo.key = \"content\"");
+        #[test]
+        fn detects_dotted_key() {
+            let mut parser = Parser::default();
 
-        assert!(parse_result.is_err());
-    }
+            let parse_result = parser.parse_from_string("invalid.tomlo.key = \"content\"");
 
-    #[test]
-    fn detects_quoted_key() {
-        let mut parser = Parser::default();
+            assert!(parse_result.is_err());
+        }
 
-        let parse_result = parser.parse_from_string("\"invalid_key\"");
+        #[test]
+        fn detects_quoted_key() {
+            let mut parser = Parser::default();
 
-        assert!(parse_result.is_err());
-    }
+            let parse_result = parser.parse_from_string("\"invalid_key\"");
 
-    #[test]
-    fn detects_single_quoted_key() {
-        let mut parser = Parser::default();
+            assert!(parse_result.is_err());
+        }
 
-        let parse_result = parser.parse_from_string("\'invalid_key\'");
+        #[test]
+        fn detects_single_quoted_key() {
+            let mut parser = Parser::default();
 
-        assert!(parse_result.is_err());
+            let parse_result = parser.parse_from_string("\'invalid_key\'");
+
+            assert!(parse_result.is_err());
+        }
     }
 }
