@@ -8,7 +8,7 @@ Full TOML [specification](https://toml.io/en/v1.0.0)
 
 - [x] Comments
 - [x] Keys
-- [ ] Strings
+- [x] Strings
 - [ ] Integers
 - [ ] Floats
 - [ ] Booleans
