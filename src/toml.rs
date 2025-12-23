@@ -1,10 +1,11 @@
 use std::collections::HashMap;
 
+#[derive(Debug)]
 pub enum TOMLValue {
     String(String),
 }
 
-#[derive(Default)]
+#[derive(Default, Debug)]
 pub struct TOML {
     keys: Vec<String>,
     values: HashMap<String, TOMLValue>,

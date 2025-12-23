@@ -28,21 +28,21 @@ pub struct Parser {
 }
 
 impl Parser {
-    pub fn parse_from_file(&mut self, path: &str) -> io::Result<()> {
+    pub fn parse_from_file(&mut self, path: &str) -> io::Result<&TOML> {
         let mut file = File::open(path)?;
         let mut contents = String::new();
         file.read_to_string(&mut contents)?;
 
         self.parse_from_string(&contents);
 
-        Ok(())
+        Ok(&self.result)
     }
 
-    pub fn parse_from_string(&mut self, contents: &str) -> ParseResult<()> {
+    pub fn parse_from_string(&mut self, contents: &str) -> ParseResult<&TOML> {
         contents
             .chars()
             .try_for_each(|character| self.parse_character(character))?;
-        Ok(())
+        Ok(&self.result)
     }
 
     fn parse_character(&mut self, character: char) -> ParseResult<()> {
