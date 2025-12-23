@@ -90,6 +90,7 @@ impl Parser {
     fn parse_whitespace(&mut self) -> ParseResult<()> {
         match self.state {
             ParserState::ExpectingKey => self.state = ParserState::ExpectingEquals,
+            ParserState::InString => self.buffer.push(' '),
             _ => {}
         }
 
